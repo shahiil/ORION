@@ -1,0 +1,335 @@
+# ============================================================================
+# 🛰️ ORION Server - Docker Compose Configuration (Groq Edition)
+# ============================================================================
+# This file orchestrates all the backend services for ORION:
+#   - FastAPI: Your main backend API (uses Groq API for AI)
+#   - Ollama: Local AI models (OPTIONAL - only for offline fallback)
+#   - n8n: Workflow automation
+#   - CouchDB: Offline-first database with sync
+#
+# 💡 NEW: The "Brain" now runs on Groq's FREE API!
+#    - No GPU needed
+#    - Lightning fast responses
+#    - Can run on tiny servers (Render, Railway, Oracle Free Tier, Termux)
+#
+# 🔄 Ollama is now OPTIONAL:
+#    - Only needed if you want offline AI capability
+#    - Comment out the ollama service to save resources
+# ============================================================================
+# Usage:
+#   Start all services:    docker-compose up -d
+#   Stop all services:     docker-compose down
+#   View logs:             docker-compose logs -f
+#   Restart a service:     docker-compose restart <service_name>
+#
+#   Minimal deployment (Groq only):
+#     docker-compose up -d orion-api orion-couchdb orion-n8n
+# ============================================================================
+
+version: '3.8'
+
+# =========================
+# 🌐 SHARED NETWORK
+# =========================
+# All services communicate on this internal network
+networks:
+  orion-network:
+    driver: bridge
+    name: orion-network
+
+# =========================
+# 💾 PERSISTENT STORAGE
+# =========================
+# Data survives container restarts
+volumes:
+  ollama-data:        # AI models storage
+  n8n-data:           # Workflow data
+  couchdb-data:       # CouchDB files
+  mongodb-data:       # MongoDB files
+
+services:
+  # =====================================================================
+  # 🚀 FASTAPI BACKEND - The Main API Gateway (Now Groq-Powered!)
+  # =====================================================================
+  # This is YOUR code - it receives requests and talks to Groq API
+  # Access: http://localhost:8000
+  # Docs:   http://localhost:8000/docs (Swagger UI)
+  #
+  # 💡 NEW: Uses Groq API for AI (no GPU needed!)
+  #    - 30 req/min on free tier
+  #    - Responses in 1-2 seconds
+  #    - Works on tiny servers (512MB RAM is enough!)
+  # =====================================================================
+  orion-api:
+    build:
+      context: ./api          # Build from the ./api folder
+      dockerfile: Dockerfile
+    container_name: orion-api
+    restart: unless-stopped   # Auto-restart if it crashes
+    ports:
+      - "8000:8000"           # Expose on port 8000
+    environment:
+      # Groq API Configuration (Primary AI)
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - PRIMARY_MODEL=${PRIMARY_MODEL:-llama3-70b-8192}
+      - AI_MODE=${AI_MODE:-auto}
+      
+      # Ollama Configuration (Optional Fallback)
+      - OLLAMA_HOST=http://orion-ollama:11434
+      - FALLBACK_MODEL=${FALLBACK_MODEL:-llama3}
+      
+      # MongoDB Configuration
+      - MONGODB_HOST=orion-mongodb
+      - MONGODB_PORT=27017
+      - MONGODB_USER=admin
+      - MONGODB_PASSWORD=orion2024
+      - MONGODB_DATABASE=orion
+      
+      # Other Services
+      - N8N_HOST=http://orion-n8n:5678
+      - COUCHDB_HOST=http://orion-couchdb:5984
+      - COUCHDB_USER=${COUCHDB_USER:-admin}
+      - COUCHDB_PASSWORD=${COUCHDB_PASSWORD:-orion_secret_2024}
+    volumes:
+      # Mount your code for live development (changes apply immediately)
+      - ./api/app:/app/app:ro
+    depends_on:
+      - orion-couchdb
+      # Ollama is now optional - comment out if not using offline mode
+      # - orion-ollama
+    networks:
+      - orion-network
+    # Health check - Docker will monitor if API is alive
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    # Minimal resource requirements (can run on free tiers!)
+    deploy:
+      resources:
+        limits:
+          memory: 512M        # Only 512MB needed now!
+        reservations:
+          memory: 256M
+
+  # =====================================================================
+  # 🤖 OLLAMA - Local AI Model Server (OPTIONAL FALLBACK)
+  # =====================================================================
+  # Runs AI models locally for offline capability
+  # API: http://localhost:11434
+  # 
+  # 💡 NEW: This is now OPTIONAL!
+  #    - Only needed for offline AI when internet is down
+  #    - Comment out entire section to save 8GB RAM
+  #    - Primary AI now runs on Groq (cloud)
+  #
+  # To enable offline mode:
+  #   1. Uncomment this entire section
+  #   2. Pull a model: docker exec -it orion-ollama ollama pull llama3
+  #   3. Set AI_MODE=auto in .env (auto-switches to Ollama when offline)
+  # =====================================================================
+  
+  # UNCOMMENT BELOW FOR OFFLINE AI CAPABILITY
+  # orion-ollama:
+  #   image: ollama/ollama:latest
+  #   container_name: orion-ollama
+  #   restart: unless-stopped
+  #   ports:
+  #     - "11434:11434"
+  #   volumes:
+  #     - ollama-data:/root/.ollama
+  #   networks:
+  #     - orion-network
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         memory: 8G          # Ollama needs RAM for models
+  #       reservations:
+  #         memory: 2G
+
+  # =====================================================================
+  # ⚡ N8N - Workflow Automation Engine
+  # =====================================================================
+  # Create automated workflows (like IFTTT/Zapier but self-hosted)
+  # Dashboard: http://localhost:5678
+  # 
+  # Use cases:
+  #   - Schedule security scans
+  #   - Auto-respond to alerts
+  #   - Chain AI tasks together
+  # =====================================================================
+  orion-n8n:
+    image: n8nio/n8n:latest
+    container_name: orion-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      # Basic auth for n8n dashboard
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_PASSWORD:-orion_n8n_2024}
+      # Webhook URL (change to your server IP when deployed)
+      - WEBHOOK_URL=http://localhost:5678/
+      # Timezone
+      - GENERIC_TIMEZONE=UTC
+      - TZ=UTC
+      # Allow calling local services
+      - N8N_PAYLOAD_SIZE_MAX=16
+    volumes:
+      - n8n-data:/home/node/.n8n
+    networks:
+      - orion-network
+    depends_on:
+      - orion-couchdb
+
+  # =====================================================================
+  # 🗄️ COUCHDB - Offline-First Database
+  # =====================================================================
+  # NoSQL database with built-in sync capabilities
+  # Admin UI: http://localhost:5984/_utils
+  # 
+  # Why CouchDB?
+  #   - Built-in replication (syncs between devices)
+  #   - Works offline, syncs when online
+  #   - Perfect for mobile/desktop sync
+  # =====================================================================
+  orion-couchdb:
+    image: couchdb:3
+    container_name: orion-couchdb
+    restart: unless-stopped
+    ports:
+      - "5984:5984"
+    environment:
+      - COUCHDB_USER=${COUCHDB_USER:-admin}
+      - COUCHDB_PASSWORD=${COUCHDB_PASSWORD:-orion_secret_2024}
+    volumes:
+      - couchdb-data:/opt/couchdb/data
+      # Custom CouchDB config (optional)
+      - ./couchdb/local.ini:/opt/couchdb/etc/local.d/local.ini:ro
+    networks:
+      - orion-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5984/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # =====================================================================
+  # 🍃 MONGODB - Primary Database (New!)
+  # =====================================================================
+  # Modern NoSQL database for fast, flexible data storage
+  # Connection: mongodb://admin:orion2024@localhost:27017/orion
+  # 
+  # Why MongoDB?
+  #   - Fast queries and indexing
+  #   - Flexible schema (JSON-like documents)
+  #   - Great for chat history, user data, logs
+  #   - Industry standard
+  # =====================================================================
+  orion-mongodb:
+    image: mongo:7
+    container_name: orion-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=admin
+      - MONGO_INITDB_ROOT_PASSWORD=orion2024
+      - MONGO_INITDB_DATABASE=orion
+    volumes:
+      - mongodb-data:/data/db
+    networks:
+      - orion-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+# ============================================================================
+# 📝 NOTES FOR BEGINNERS - GROQ EDITION:
+# ============================================================================
+# 
+# 🎉 BIG CHANGE: Your "Server" is now TINY!
+#    - No more 24GB RAM requirement
+#    - AI runs on Groq's servers (free!)
+#    - Can deploy to free hosting (Render, Railway, Oracle)
+#
+# 1. GET YOUR FREE GROQ API KEY:
+#    a. Visit: https://console.groq.com
+#    b. Sign up (it's free!)
+#    c. Create an API key
+#    d. Copy to your .env file:
+#       GROQ_API_KEY=gsk_xxxxxxxxxxxxx
+#
+# 2. STARTING SERVICES (Minimal - No Ollama):
+#    cd server
+#    cp .env.example .env    # Edit this and add your GROQ_API_KEY!
+#    docker-compose up -d orion-api orion-couchdb orion-n8n
+#    
+#    That's it! Only 3 containers, ~1GB RAM total.
+#
+# 3. STARTING WITH OFFLINE CAPABILITY:
+#    - Uncomment the orion-ollama section above
+#    - Run: docker-compose up -d
+#    - Pull a model: docker exec -it orion-ollama ollama pull llama3
+#    - System auto-switches between Groq (online) and Ollama (offline)
+#
+# 4. VIEWING LOGS:
+#    docker-compose logs -f orion-api    # Just API logs
+#    docker-compose logs -f              # All logs
+#
+# 5. STOPPING EVERYTHING:
+#    docker-compose down                 # Stop containers
+#    docker-compose down -v              # Stop + delete data volumes
+#
+# 6. FREE HOSTING OPTIONS (Now Possible!):
+#    
+#    Option A: Render.com (Easiest)
+#      - Free tier available
+#      - Sleeps after 15min inactivity (wakes in ~30s)
+#      - Perfect for personal use
+#      - Deploy: Connect GitHub repo, auto-deploy
+#
+#    Option B: Railway.app
+#      - $5 free credit/month (trial)
+#      - Very fast deployment
+#      - Great developer experience
+#
+#    Option C: Oracle Cloud Free Tier (Best for 24/7)
+#      - Always free tier (ARM instance)
+#      - 24GB RAM, 4 CPU cores
+#      - Runs 24/7 forever
+#      - Requires verification (credit card)
+#
+#    Option D: Your Android Phone (Termux)
+#      - Now viable! (AI runs on Groq, not phone)
+#      - Phone just forwards requests
+#      - Stays cool, minimal battery drain
+#      - Install: pkg install docker docker-compose
+#
+# 7. COST COMPARISON:
+#    OLD (Ollama on server):
+#      - Needs GPU server: $50-200/month
+#      - OR slow CPU server with 24GB RAM: $20-40/month
+#    
+#    NEW (Groq API):
+#      - Server hosting: $0 (Render/Oracle free tier)
+#      - Groq API: $0 (free tier: 30 req/min)
+#      - Total: $0/month! 🎉
+#
+# 8. GROQ FREE TIER LIMITS:
+#    - 30 requests per minute
+#    - 6000 tokens per minute
+#    - Perfect for personal use!
+#    - If you hit limits, falls back to Ollama (if enabled)
+#
+# ============================================================================

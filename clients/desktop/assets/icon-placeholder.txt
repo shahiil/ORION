@@ -1,0 +1,20 @@
+# Placeholder for ORION icon
+# 
+# For a proper icon, create or download a 256x256 PNG image
+# and place it here as icon.png
+#
+# Free icon resources:
+# - https://www.flaticon.com/
+# - https://icons8.com/
+# - Or use AI to generate one (DALL-E, Midjourney, etc.)
+#
+# Icon should represent:
+# - Cybersecurity theme
+# - AI/Technology
+# - Network/Orbital theme (matching ORION name)
+#
+# Suggested design:
+# - Neon cyan/magenta orbital rings
+# - Dark space background
+# - Circuit board patterns
+# - Shield or radar iconography

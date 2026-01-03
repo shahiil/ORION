@@ -1,0 +1,34 @@
+# ============================================================================
+# 🛰️ ORION API - Python Dependencies
+# ============================================================================
+# Install with: pip install -r requirements.txt
+# ============================================================================
+
+# 🚀 FastAPI - Modern, fast web framework
+fastapi==0.109.0
+
+# 🦄 Uvicorn - ASGI server to run FastAPI
+uvicorn[standard]==0.27.0
+
+# 🔄 Httpx - Async HTTP client (to call Ollama, n8n)
+httpx==0.26.0
+
+# � Groq - Fast AI API (primary intelligence provider)
+groq==0.4.1
+
+# �📦 Pydantic - Data validation (comes with FastAPI)
+pydantic==2.5.3
+pydantic-settings==2.1.0
+
+# 🗄️ Database clients
+aiocouch==3.0.0           # CouchDB (offline sync)
+motor==3.3.2              # MongoDB async driver
+pymongo==4.6.1            # MongoDB sync driver
+
+# 🔐 Security
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+
+# 🛠️ Utilities
+python-multipart==0.0.6
+python-dotenv==1.0.0
