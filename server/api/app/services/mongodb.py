@@ -17,14 +17,18 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo import ASCENDING, DESCENDING
 
 # MongoDB Configuration
-MONGODB_HOST = os.getenv("MONGODB_HOST", "localhost")
-MONGODB_PORT = int(os.getenv("MONGODB_PORT", "27017"))
-MONGODB_USER = os.getenv("MONGODB_USER", "admin")
-MONGODB_PASSWORD = os.getenv("MONGODB_PASSWORD", "orion2024")
-MONGODB_DATABASE = os.getenv("MONGODB_DATABASE", "orion")
+MONGODB_URI = os.getenv("MONGODB_URI")
 
-# Build connection URI
-MONGODB_URI = f"mongodb://{MONGODB_USER}:{MONGODB_PASSWORD}@{MONGODB_HOST}:{MONGODB_PORT}/{MONGODB_DATABASE}?authSource=admin"
+# Fallback to individual components if MONGODB_URI not provided
+if not MONGODB_URI:
+    MONGODB_HOST = os.getenv("MONGODB_HOST", "localhost")
+    MONGODB_PORT = int(os.getenv("MONGODB_PORT", "27017"))
+    MONGODB_USER = os.getenv("MONGODB_USER", "admin")
+    MONGODB_PASSWORD = os.getenv("MONGODB_PASSWORD", "orion2024")
+    MONGODB_DATABASE = os.getenv("MONGODB_DATABASE", "orion")
+    
+    # Build connection URI
+    MONGODB_URI = f"mongodb://{MONGODB_USER}:{MONGODB_PASSWORD}@{MONGODB_HOST}:{MONGODB_PORT}/{MONGODB_DATABASE}?authSource=admin"
 
 # Global MongoDB client
 mongodb_client: Optional[AsyncIOMotorClient] = None
